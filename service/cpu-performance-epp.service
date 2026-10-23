@@ -1,0 +1,14 @@
+[Unit]
+Description=Set CPU Governor to Performance
+After=local-fs.target ondemand.service
+Before=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/set-cpu-performance.sh apply --epp
+RemainAfterExit=no
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

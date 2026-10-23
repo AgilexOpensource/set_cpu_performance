@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodically Restore CPU Performance Governor
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=cpu-performance.service
+
+[Install]
+WantedBy=timers.target
