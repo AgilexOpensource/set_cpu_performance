@@ -5,9 +5,9 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
     printf '%s\n' \
-        '用法：bash sh/read-cpu-status.sh' \
-        '只读显示 CPU 驱动、关联核心、governor、当前频率、频率范围及 EPP。' \
-        '无需 sudo，不修改 CPU 设置或系统服务。'
+        'Usage: bash sh/read-cpu-status.sh' \
+        'Display the CPU driver, affected cores, governor, current frequency, frequency ranges, and EPP without modifying them.' \
+        'No sudo required; CPU settings and system services are not modified.'
 }
 
 if (($# > 0)); then

@@ -63,5 +63,5 @@ sed -n '/^disable /p' "$CALLS" > "$FIXTURE/actual"
 cmp "$FIXTURE/expected" "$FIXTURE/actual"
 MISSING=true
 uninstall_files > "$FIXTURE/output"
-grep -q '未安装或已卸载' "$FIXTURE/output"
+grep -q 'not installed or has already been uninstalled' "$FIXTURE/output"
 printf 'PASS: uninstall dry-run, arguments, timer-first order, stop failure safety, deletion, backup preservation, repeated uninstall\n'

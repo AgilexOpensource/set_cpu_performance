@@ -20,16 +20,16 @@ bash "$SCRIPT" apply --epp > "$FIXTURE/output"
 [[ $(<"$POLICY/scaling_governor") == performance ]]
 [[ $(<"$POLICY/energy_performance_preference") == performance ]]
 bash "$SCRIPT" apply --epp > "$FIXTURE/output"
-grep -q '已符合' "$FIXTURE/output"
+grep -q 'ALREADY SET' "$FIXTURE/output"
 printf 'powersave\n' > "$POLICY/scaling_available_governors"
 if bash "$SCRIPT" apply > "$FIXTURE/output"; then
     printf 'FAIL: unsupported governor must fail\n'; exit 1
 fi
-grep -q '失败项=1' "$FIXTURE/output"
+grep -q 'Failed items=1' "$FIXTURE/output"
 printf 'powersave performance\n' > "$POLICY/scaling_available_governors"
 rm "$POLICY/energy_performance_preference"
 bash "$SCRIPT" apply --epp > "$FIXTURE/output"
-grep -q 'EPP不支持跳过=1' "$FIXTURE/output"
+grep -q 'Unsupported EPP skipped=1' "$FIXTURE/output"
 mkdir -p "$FIXTURE/cpu0"
 mv "$POLICY" "$FIXTURE/cpu0/cpufreq"
 bash "$SCRIPT" apply > "$FIXTURE/output"

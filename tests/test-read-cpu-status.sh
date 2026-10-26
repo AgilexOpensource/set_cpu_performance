@@ -14,10 +14,10 @@ printf 'balance_power\n' > "$POLICY/energy_performance_preference"
 printf 'test_driver\n' > "$POLICY/scaling_driver"
 printf '1800000\n' > "$POLICY/scaling_cur_freq"
 bash "$SCRIPT" > "$FIXTURE/output"
-grep -q '驱动=test_driver' "$FIXTURE/output"
-grep -q '当前governor=powersave' "$FIXTURE/output"
-grep -q '当前频率=1800000 kHz' "$FIXTURE/output"
-grep -q '当前EPP=balance_power' "$FIXTURE/output"
+grep -q 'Driver=test_driver' "$FIXTURE/output"
+grep -q 'Current governor=powersave' "$FIXTURE/output"
+grep -q 'Current frequency=1800000 kHz' "$FIXTURE/output"
+grep -q 'Current EPP=balance_power' "$FIXTURE/output"
 [[ $(<"$POLICY/scaling_governor") == powersave ]]
 [[ $(<"$POLICY/energy_performance_preference") == balance_power ]]
 if bash "$SCRIPT" apply > "$FIXTURE/output" 2>&1; then

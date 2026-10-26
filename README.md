@@ -1,8 +1,8 @@
-# Ubuntu 22.04 CPU performance 设置
+# Ubuntu 22.04 CPU Performance Configuration
 
-设置 CPU governor，并通过 systemd 在开机时自动执行。脚本使用 Bash 和系统自带工具，不需要安装 cpupower，也不修改 BIOS、频率上下限、Turbo 或 C-state。
+Configure the CPU governor and apply it automatically at boot using systemd. The scripts use Bash and standard system tools; they do not require cpupower or modify the BIOS, frequency limits, Turbo, or C-states.
 
-## 文件结构
+## File Structure
 
 ```text
 sh/
@@ -23,66 +23,66 @@ tests/
 README.md
 ```
 
-Shell 脚本与 systemd 配置分开维护，安装脚本不包含 unit 内容。默认复制普通 service；传入 `--epp` 时选择 EPP 版本。两种版本都安装为系统中的 `cpu-performance.service`，timer 始终指向此名称，不同时启用两份 service。可以直接编辑 `service/` 下的文件后重新安装；预览也直接读取这些文件。
+Shell scripts and systemd configuration are maintained separately; the installer does not embed unit contents. It copies the standard service by default and selects the EPP version when `--epp` is supplied. Both versions are installed as `cpu-performance.service`, and the timer always targets that name; the two services are not enabled simultaneously. You can edit the files under `service/` and reinstall; previews also read these files directly.
 
-## 使用
+## Usage
 
-在本项目目录的终端中执行。脚本用 `bash` 调用即可，无需先执行 chmod。
+Run the commands in a terminal from the project directory. Invoke the scripts with `bash`; there is no need to run chmod first.
 
-只读检查驱动、所有调频策略、关联核心、governor、频率上下限及 EPP：
+Inspect the driver, all frequency scaling policies, affected cores, governors, frequency limits, and EPP without modifying them:
 
 ```bash
 bash sh/read-cpu-status.sh
 ```
 
-此入口无需 sudo，不接受设置参数；复用 `set-cpu-performance.sh status` 的只读检查逻辑。读取到的是执行时的状态快照，不是持续监控。
+This entry point does not require sudo or accept configuration arguments. It reuses the read-only inspection logic of `set-cpu-performance.sh status`. The output is a snapshot at execution time, not continuous monitoring.
 
-立即设置，暂不安装开机服务：
+Apply the settings immediately without installing a startup service:
 
 ```bash
 sudo bash sh/set-cpu-performance.sh apply
 ```
 
-### 使用脚本安装
+### Install Using the Script
 
-安装开机服务，并立即设置：
+Install the startup service and apply the settings immediately:
 
 ```bash
 sudo bash sh/install-performance-service.sh
 ```
 
-如果你需要持续校正，并希望将硬件支持的 EPP 也设置成 performance：
+To periodically reapply the settings and also set hardware-supported EPP to performance:
 
 ```bash
 bash sh/install-performance-service.sh --dry-run --epp --enforce
 sudo bash sh/install-performance-service.sh --epp --enforce
 ```
 
-`--epp` 和 `--enforce` 可单独使用。默认只在开机时设置一次，不自动禁用其他电源管理服务。`--enforce` 启用 systemd timer，开机约 45 秒后触发，之后在每次服务执行完成约 30 秒后再次校正。这不是实时锁定，其他程序修改后仍可能短暂偏离 performance；持续冲突应处理策略控制源，而不是依赖定时器竞争。
+`--epp` and `--enforce` can be used independently. By default, settings are applied only once at boot, and other power management services are not automatically disabled. `--enforce` enables a systemd timer that triggers approximately 45 seconds after boot and then reapplies the settings approximately 30 seconds after each service execution completes. This is not a real-time lock: settings may briefly differ from performance after another program changes them. Resolve persistent conflicts at the source of the policy changes instead of relying on competing timers.
 
-重新安装不带 `--enforce` 会关闭本工具的 timer；不带 `--epp` 会停止后续 EPP 设置，但不会恢复已经修改的 EPP 值。安装时会打印冲突服务状态，备份已有的同名脚本和单元，再覆盖它们。备份路径带时间戳和进程号。
+Reinstalling without `--enforce` disables this tool's timer. Omitting `--epp` stops future EPP configuration but does not restore EPP values already changed. Installation prints the status of potentially conflicting services and backs up existing scripts and units with the same names before overwriting them. Backup paths include a timestamp and process ID.
 
-### 手动安装
+### Manual Installation
 
-客户也可以不使用安装脚本，在运行 systemd 的 Ubuntu 22.04 机器上，从本项目根目录按以下步骤操作。任一步出现非预期错误时，先处理错误，不要继续启用服务。
+You can also install manually on an Ubuntu 22.04 machine running systemd. Follow these steps from the project root. If any step produces an unexpected error, resolve it before proceeding to enable the service.
 
-1. 检查当前 CPU 状态及脚本语法，确认可用 governor 包含 `performance`：
+1. Check the current CPU status and script syntax, and confirm that the available governors include `performance`:
 
 ```bash
 bash sh/read-cpu-status.sh
 bash -n sh/set-cpu-performance.sh
 ```
 
-如果没有 cpufreq 接口或不支持 performance，先排查硬件和驱动。还需留意 `power-profiles-daemon`、TLP、tuned、cpufrequtils、ondemand 等电源管理程序是否会覆盖设置；这里不自动禁用它们。
+If there is no cpufreq interface or performance is unsupported, investigate the hardware and driver first. Also check whether power management programs such as `power-profiles-daemon`, TLP, tuned, cpufrequtils, or ondemand might override the settings; they are not automatically disabled here.
 
-2. 如果此前已经安装本工具，先停止并禁用已有的 timer 和 service；首次安装可跳过这两条命令：
+2. If this tool is already installed, first stop and disable the existing timer and service. Skip these two commands for a first-time installation:
 
 ```bash
 sudo systemctl disable --now cpu-performance.timer
 sudo systemctl disable --now cpu-performance.service
 ```
 
-覆盖同名文件前，备份已有文件；没有对应文件时自动跳过。保留终端打印的备份路径：
+Back up existing files before overwriting files with the same names; missing files are skipped automatically. Keep the backup paths printed in the terminal:
 
 ```bash
 backup_suffix="$(date '+%Y%m%d-%H%M%S').$$"
@@ -91,36 +91,36 @@ for target in /usr/local/sbin/set-cpu-performance.sh \
 			  /etc/systemd/system/cpu-performance.timer; do
 	if [[ -e "$target" || -L "$target" ]]; then
 		sudo cp -a -- "$target" "$target.bak.$backup_suffix" || break
-		printf '已备份：%s\n' "$target.bak.$backup_suffix"
+		printf 'Backed up: %s\n' "$target.bak.$backup_suffix"
 	fi
 done
 ```
 
-如果备份失败，不要继续覆盖文件。
+If a backup fails, do not proceed with overwriting files.
 
-3. 安装设置脚本，设置执行权限：
+3. Install the configuration script with executable permissions:
 
 ```bash
 sudo install -m 0755 sh/set-cpu-performance.sh /usr/local/sbin/set-cpu-performance.sh
 ```
 
-4. 选择一种 service 配置，以下两条命令只执行其中一条。
+4. Choose one service configuration. Run only one of the following two commands.
 
-仅设置 governor，使用普通版：
+Use the standard version to configure only the governor:
 
 ```bash
 sudo install -m 0644 service/cpu-performance.service /etc/systemd/system/cpu-performance.service
 ```
 
-同时设置硬件支持的 EPP，使用 EPP 版：
+Use the EPP version to also configure hardware-supported EPP:
 
 ```bash
 sudo install -m 0644 service/cpu-performance-epp.service /etc/systemd/system/cpu-performance.service
 ```
 
-两种版本的目标文件名均为 `cpu-performance.service`，不要另行启用 `cpu-performance-epp.service`。EPP 版会跳过没有 EPP 接口的驱动；已有接口但不支持 performance 或写入失败时会报错。
+Both versions use the destination filename `cpu-performance.service`; do not separately enable `cpu-performance-epp.service`. The EPP version skips drivers without an EPP interface. It reports an error if an interface exists but performance is unsupported or a write fails.
 
-5. 安装独立 timer 配置、检查单元格式，然后启用并立即执行开机服务：
+5. Install the separate timer configuration, validate the unit files, then enable and immediately run the startup service:
 
 ```bash
 sudo install -m 0644 service/cpu-performance.timer /etc/systemd/system/cpu-performance.timer
@@ -130,9 +130,9 @@ sudo systemctl enable cpu-performance.service
 sudo systemctl restart cpu-performance.service
 ```
 
-安装 timer 文件本身不会开启定时校正。此时默认仅开机设置一次；服务执行失败时先查看下面的日志，不要继续启用 timer。
+Installing the timer file alone does not enable periodic enforcement. At this point, settings are applied only once at boot by default. If service execution fails, inspect the logs below before enabling the timer.
 
-6. 检查实际设置、服务结果及执行日志：
+6. Check the actual settings, service result, and execution logs:
 
 ```bash
 bash sh/read-cpu-status.sh
@@ -141,36 +141,36 @@ systemctl show cpu-performance.service -p Result -p ExecMainStatus
 journalctl -b -u cpu-performance.service --no-pager
 ```
 
-确认各策略为 `performance`，服务为 `enabled`，并且 `Result=success`、`ExecMainStatus=0`。如果还需要约每 30 秒校正一次，再启用 timer：
+Confirm that each policy is set to `performance`, the service is `enabled`, and the result shows `Result=success` and `ExecMainStatus=0`. To also reapply settings approximately every 30 seconds, enable the timer:
 
 ```bash
 sudo systemctl enable --now cpu-performance.timer
 systemctl list-timers cpu-performance.timer --no-pager
 ```
 
-定时校正不是实时锁定，行为与脚本安装的 `--enforce` 相同。最后按下方“开机验证”步骤重启确认。手动安装和脚本安装使用相同的系统目标路径，均可通过卸载脚本或手动流程卸载。
+Periodic enforcement is not a real-time lock; it behaves the same as `--enforce` in the installer. Finally, reboot and follow the Boot Verification steps below. Manual and scripted installation use the same system destination paths, and either can be removed using the uninstall script or the manual procedure.
 
-## 输出与错误
+## Output and Errors
 
-设置脚本逐个调频策略打印：
+The configuration script prints the following for each frequency scaling policy:
 
-- 时间、系统内核、在线 CPU、关联 CPU 及驱动。
-- 可用 governor、当前 governor、当前频率和策略/硬件频率范围，单位为 kHz。
-- 当前及可用 EPP。
-- 设置前后值、已符合状态、缺失接口、权限错误、内核拒绝写入、读回不一致。
-- 最终成功数量、失败项数量及不支持 EPP 的跳过数量。
+- Timestamp, system kernel, online CPUs, affected CPUs, and driver.
+- Available governors, current governor, current frequency, and policy/hardware frequency ranges in kHz.
+- Current and available EPP.
+- Values before and after changes, already-set status, missing interfaces, permission errors, kernel write rejection, and read-back mismatches.
+- Final counts of successful governor settings, failed items, and skipped unsupported EPP interfaces.
 
-优先使用 `policy*`，避免重复写入共享策略的核心；没有 policy 接口时才回退到 `cpu*/cpufreq`。两条路径均按目录编号自然排序，再逐个执行，例如 `0、1、2、...、10、11`，设置与读取使用相同顺序。policy 编号不一定与逻辑 CPU 编号一一对应，以“关联CPU”为准。不支持 performance governor 或设置失败会返回非零退出码；没有 EPP 接口可以跳过，但已有 EPP 接口未确认支持 performance 或写入失败会报错。失败不自动回滚其他已成功设置的策略，安装中断也不自动回滚已安装文件。
+The script prefers `policy*` to avoid writing repeatedly to cores sharing a policy, and falls back to `cpu*/cpufreq` only when policy interfaces are unavailable. Both paths are processed in natural directory-number order, such as `0, 1, 2, ..., 10, 11`; configuration and inspection use the same order. Policy numbers do not necessarily correspond one-to-one with logical CPU numbers; refer to the "Affected CPUs" field. An unsupported performance governor or a configuration failure returns a nonzero exit code. A missing EPP interface can be skipped, but an existing interface whose performance support cannot be confirmed, or a failed write, produces an error. Failures do not automatically roll back policies already configured successfully, and interrupted installation does not automatically roll back installed files.
 
-`status` 是只读信息检查，不以当前是否为 performance 判断成功；没有 cpufreq 接口则返回失败。安装脚本仅检查常见服务是否正在运行，不能据此排除所有策略覆盖来源。
+`status` is a read-only inspection and does not determine success based on whether the current governor is performance. It fails if no cpufreq interface is available. The installer checks only whether common services are running; this does not rule out all sources of policy overrides.
 
-## 开机验证
+## Boot Verification
 
 ```bash
 sudo reboot
 ```
 
-重启后：
+After reboot:
 
 ```bash
 bash /usr/local/sbin/set-cpu-performance.sh status
@@ -180,89 +180,89 @@ journalctl -b -u cpu-performance.service --no-pager
 systemctl list-timers cpu-performance.timer --no-pager
 ```
 
-所有支持 cpufreq 的策略应显示 `performance`。服务应是 `enabled`，执行成功为 `Result=success`、`ExecMainStatus=0`。这里的 oneshot 执行完通常是 `inactive (dead)`，不是错误；它故意不使用 `RemainAfterExit=yes`，以允许 timer 再次触发。日志包含每次执行的完整输出，定时校正会产生较多日志，由系统 journald 的保留配置管理。
+All policies supporting cpufreq should show `performance`. The service should be `enabled`, with successful execution indicated by `Result=success` and `ExecMainStatus=0`. This oneshot service normally becomes `inactive (dead)` after execution; that is not an error. It deliberately omits `RemainAfterExit=yes` so the timer can trigger it again. Logs contain the complete output of every execution. Periodic enforcement generates more logs, whose retention is managed by the system's journald configuration.
 
-手动重新应用已安装的配置：
+Manually reapply the installed configuration:
 
 ```bash
 sudo systemctl restart cpu-performance.service
 ```
 
-## 关闭与卸载
+## Disable and Uninstall
 
-仅关闭持续校正，保留开机设置：
+Disable only periodic enforcement while retaining configuration at boot:
 
 ```bash
 sudo systemctl disable --now cpu-performance.timer
 ```
 
-完整卸载可以选择以下两种方式：使用脚本，或按步骤手动操作。
+For a complete uninstall, use either the script or the manual steps below.
 
-### 使用脚本卸载
+### Uninstall Using the Script
 
-预览卸载计划，不需要 sudo，也不执行 systemctl 或删除文件：
+Preview the uninstall plan without sudo, running systemctl, or deleting files:
 
 ```bash
 bash sh/uninstall-performance-service.sh --dry-run
 ```
 
-正式卸载：
+Perform the uninstall:
 
 ```bash
 sudo bash sh/uninstall-performance-service.sh
 ```
 
-卸载脚本先停止并禁用 `cpu-performance.timer`，再停止并禁用 `cpu-performance.service`，确认未运行后删除 `/etc/systemd/system/` 中对应的两个单元及 `/usr/local/sbin/set-cpu-performance.sh`，最后重新加载 systemd。停止或确认状态失败时不继续删除文件；已完成的操作不会自动回滚。文件或单元已经不存在时打印跳过，可以重复执行。
+The uninstall script first stops and disables `cpu-performance.timer`, then stops and disables `cpu-performance.service`. After confirming that they are not running, it removes the two corresponding units from `/etc/systemd/system/` and `/usr/local/sbin/set-cpu-performance.sh`, then reloads systemd. If stopping a unit or confirming its state fails, file removal does not proceed. Completed operations are not automatically rolled back. Missing files or units are reported as skipped, so the script can be run repeatedly.
 
-### 手动卸载
+### Manual Uninstall
 
-客户也可以不用卸载脚本，按以下步骤逐项执行。
+You can also uninstall without the script by following these steps in order.
 
-1. 先停止并禁用定时器，再停止并禁用开机服务：
+1. Stop and disable the timer first, then the startup service:
 
 ```bash
 sudo systemctl disable --now cpu-performance.timer
 sudo systemctl disable --now cpu-performance.service
 ```
 
-2. 检查两个单元的状态：
+2. Check the states of both units:
 
 ```bash
 systemctl show cpu-performance.timer cpu-performance.service -p Id -p ActiveState
 ```
 
-正常应均为 `ActiveState=inactive`。若停止命令失败或仍显示 `active`、`activating`、`deactivating` 等状态，应先排查，不要继续删除文件。若已停止但显示 `failed`，可仅清理本工具的失败状态，再检查一次：
+Both should normally show `ActiveState=inactive`. If a stop command fails or a unit still shows `active`, `activating`, `deactivating`, or another running state, investigate before deleting files. If the units have stopped but show `failed`, reset only this tool's failed states and check again:
 
 ```bash
 sudo systemctl reset-failed cpu-performance.timer cpu-performance.service
 ```
 
-3. 确认已停止后，删除两个单元文件和已安装的设置脚本：
+3. After confirming that the units have stopped, remove both unit files and the installed configuration script:
 
 ```bash
 sudo rm -f /etc/systemd/system/cpu-performance.timer /etc/systemd/system/cpu-performance.service
 sudo rm -f /usr/local/sbin/set-cpu-performance.sh
 ```
 
-4. 重新加载 systemd 配置：
+4. Reload the systemd configuration:
 
 ```bash
 sudo systemctl daemon-reload
 ```
 
-如果单元已经不存在，相关 systemctl 命令可能提示找不到单元；确认对应文件已删除且没有残留的运行单元后，再处理后续步骤。`rm -f` 可以跳过已不存在的文件。
+If a unit is already absent, the corresponding systemctl commands may report that it cannot be found. Confirm that the corresponding files are removed and no running units remain before proceeding. `rm -f` skips files that no longer exist.
 
-### 卸载后的状态
+### State After Uninstall
 
-两种方式都保留安装产生的 `.bak.*` 备份、项目源码和历史日志，不全局清理其他服务的失败状态。卸载不会恢复 CPU 当前 governor/EPP，也不会自动还原安装前已有的同名文件。如需恢复，根据首次打印的原值手动设置，或按打印的备份路径还原旧文件后重新加载 systemd。不要假设所有机器的原值都是 powersave。
+Both methods preserve the `.bak.*` backups created during installation, project source, and historical logs. They do not globally reset other services' failed states. Uninstalling does not restore the current CPU governor/EPP or automatically restore pre-existing files with the same names. To restore the original settings, apply the values printed during the initial inspection manually, or restore the old files from the printed backup paths and reload systemd. Do not assume that every machine originally used powersave.
 
-## 注意事项
+## Notes
 
-CPU governor 的 performance 与 GNOME 的“性能”电源配置不是同一个接口；此工具设置 CPU governor，可选设置 EPP，不修改桌面电源配置。现代 CPU 在 performance 下仍受温度、功耗、BIOS、Turbo 和空闲状态影响，并不保证一直运行在最高频率。
+The CPU governor's performance setting and GNOME's "Performance" power profile use different interfaces. This tool configures the CPU governor and optionally EPP; it does not modify the desktop power profile. Modern CPUs remain affected by temperature, power consumption, BIOS, Turbo, and idle states even with performance selected, so they are not guaranteed to run continuously at maximum frequency.
 
-机器人控制机上，应监控温度、实际频率及控制周期抖动。performance 不等于实时调度保障；没有测量依据时不要直接关闭所有节能机制。
+On robot control computers, monitor temperature, actual frequency, and control-loop jitter. The performance governor does not guarantee real-time scheduling; do not disable all power-saving mechanisms without measurement-based justification.
 
-## 本地测试
+## Local Tests
 
 ```bash
 bash -n sh/read-cpu-status.sh sh/set-cpu-performance.sh sh/install-performance-service.sh sh/uninstall-performance-service.sh tests/test-cpu-performance.sh tests/test-installer.sh tests/test-read-cpu-status.sh tests/test-cpu-order.sh tests/test-uninstaller.sh
@@ -273,8 +273,8 @@ bash tests/test-cpu-order.sh
 bash tests/test-uninstaller.sh
 ```
 
-测试使用临时目录模拟 sysfs，安装测试使用 `--dry-run`，检查预览与独立配置文件一致，不会修改真实 CPU 或安装服务。若有 `systemd-analyze`，测试会校验单元格式，并仅在测试副本中将尚未安装的 ExecStart 替换为 `/bin/true`。真实权限、内核驱动是否接受写入及重启效果需要在目标机器上验证。
+Tests simulate sysfs using temporary directories. Installation tests use `--dry-run` and verify that previews match the separate configuration files, without modifying the real CPU or installing services. If `systemd-analyze` is available, tests validate the unit files, substituting `/bin/true` for the not-yet-installed ExecStart only in test copies. Actual permissions, whether the kernel driver accepts writes, and behavior after reboot must be verified on the target machine.
 
-卸载测试使用临时文件和模拟 systemctl，覆盖预览、先停定时器再停服务、停止失败或仍在运行时不删除、备份保留和重复卸载，不操作真实系统服务或安装文件。
+Uninstall tests use temporary files and a mock systemctl. They cover previews, stopping the timer before the service, preventing deletion when stopping fails or a unit is still running, preserving backups, and repeated uninstall. They do not operate on real system services or installed files.
 
-`CPU_SYSFS_ROOT` 环境变量仅供设置脚本的模拟测试使用；正常运行不要设置它，安装脚本拒绝非真实 sysfs 路径。
+The `CPU_SYSFS_ROOT` environment variable is intended only for simulated tests of the configuration script. Do not set it for normal operation; the installer rejects paths other than the real sysfs path.

@@ -14,7 +14,7 @@ read_value() {
     if [[ -r "$1" ]] && value=$(<"$1") && [[ -n "$value" ]]; then
         printf '%s' "$value"
     else
-        printf '不可用'
+        printf 'unavailable'
     fi
 }
 
@@ -29,23 +29,23 @@ set_value() {
     local path=$1 label=$2 before after
     before=$(read_value "$path")
     if [[ "$before" == performance ]]; then
-        log "[已符合] $label = performance"
+        log "[ALREADY SET] $label = performance"
         return 0
     fi
     if [[ ! -w "$path" ]]; then
-        log "[失败] $label 不可写：$path；请使用 sudo，并检查驱动/文件权限。"
+        log "[FAIL] $label is not writable: $path; use sudo and check the driver/file permissions."
         return 1
     fi
     if ! printf 'performance\n' > "$path"; then
-        log "[失败] $label 写入被内核拒绝：$path"
+        log "[FAIL] The kernel rejected the write to $label: $path"
         return 1
     fi
     after=$(read_value "$path")
     if [[ "$after" != performance ]]; then
-        log "[失败] $label 写入后读回为 $after，可能被其他电源管理程序覆盖。"
+        log "[FAIL] $label read back as $after after writing; another power management program may have overridden it."
         return 1
     fi
-    log "[成功] $label：$before -> $after"
+    log "[SUCCESS] $label: $before -> $after"
 }
 
 inspect_cpu() {
@@ -54,27 +54,27 @@ inspect_cpu() {
     if ((${#policies[@]} == 0)); then
         policies=("$CPU_SYSFS_ROOT"/cpu*/cpufreq)
     fi
-    log "操作=$mode；EPP设置=$ENABLE_EPP；sysfs=$CPU_SYSFS_ROOT"
-    log "系统=$(uname -sr)；在线CPU=$(read_value "$CPU_SYSFS_ROOT/online")"
+    log "Action=$mode; Set EPP=$ENABLE_EPP; sysfs=$CPU_SYSFS_ROOT"
+    log "System=$(uname -sr); Online CPUs=$(read_value "$CPU_SYSFS_ROOT/online")"
     if ((${#policies[@]} == 0)); then
-        log '[失败] 未发现 CPU 调频接口，可能处于虚拟机、驱动未加载或平台不支持 cpufreq。'
+        log '[FAIL] No CPU frequency scaling interface found; this may be a virtual machine, the driver may not be loaded, or the platform may not support cpufreq.'
         return 1
     fi
     mapfile -d '' -t policies < <(printf '%s\0' "${policies[@]}" | LC_ALL=C sort -zV)
     for policy in "${policies[@]}"; do
         log "========== $policy =========="
-        log "关联CPU=$(read_value "$policy/affected_cpus")；驱动=$(read_value "$policy/scaling_driver")"
-        log "可用governor=$(read_value "$policy/scaling_available_governors")"
-        log "当前governor=$(read_value "$policy/scaling_governor")"
-        log "当前频率=$(read_value "$policy/scaling_cur_freq") kHz；策略最小/最大=$(read_value "$policy/scaling_min_freq")/$(read_value "$policy/scaling_max_freq") kHz"
-        log "硬件最小/最大=$(read_value "$policy/cpuinfo_min_freq")/$(read_value "$policy/cpuinfo_max_freq") kHz"
-        log "当前EPP=$(read_value "$policy/energy_performance_preference")；可用EPP=$(read_value "$policy/energy_performance_available_preferences")"
+        log "Affected CPUs=$(read_value "$policy/affected_cpus"); Driver=$(read_value "$policy/scaling_driver")"
+        log "Available governors=$(read_value "$policy/scaling_available_governors")"
+        log "Current governor=$(read_value "$policy/scaling_governor")"
+        log "Current frequency=$(read_value "$policy/scaling_cur_freq") kHz; Policy min/max=$(read_value "$policy/scaling_min_freq")/$(read_value "$policy/scaling_max_freq") kHz"
+        log "Hardware min/max=$(read_value "$policy/cpuinfo_min_freq")/$(read_value "$policy/cpuinfo_max_freq") kHz"
+        log "Current EPP=$(read_value "$policy/energy_performance_preference"); Available EPP=$(read_value "$policy/energy_performance_available_preferences")"
         if [[ "$mode" == status ]]; then
             continue
         fi
         governor="$policy/scaling_governor"
         if ! has_option "$policy/scaling_available_governors" performance; then
-            log '[失败] 此策略未提供 performance governor。'
+            log '[FAIL] This policy does not provide the performance governor.'
             ((failed+=1))
         elif set_value "$governor" governor; then
             ((passed+=1))
@@ -83,10 +83,10 @@ inspect_cpu() {
         fi
         if [[ "$ENABLE_EPP" == true ]]; then
             if [[ ! -e "$policy/energy_performance_preference" ]]; then
-                log '[跳过] 驱动不提供 EPP 接口。'
+                log '[SKIP] The driver does not provide an EPP interface.'
                 ((epp_skipped+=1))
             elif ! has_option "$policy/energy_performance_available_preferences" performance; then
-                log '[失败] EPP 接口存在，但未确认支持 performance。'
+                log '[FAIL] An EPP interface exists, but support for performance could not be confirmed.'
                 ((failed+=1))
             elif ! set_value "$policy/energy_performance_preference" EPP; then
                 ((failed+=1))
@@ -94,19 +94,19 @@ inspect_cpu() {
         fi
     done
     if [[ "$mode" == status ]]; then
-        log "[检查完成] 共 ${#policies[@]} 个调频策略；未修改系统。"
+        log "[CHECK COMPLETE] ${#policies[@]} frequency scaling policies; the system was not modified."
     else
-        log "[汇总] governor成功/已符合=$passed；失败项=$failed；EPP不支持跳过=$epp_skipped"
+        log "[SUMMARY] Governors set/already set=$passed; Failed items=$failed; Unsupported EPP skipped=$epp_skipped"
     fi
-    log '注意：performance 不保证固定最高频率；温度、功耗、BIOS、Turbo及空闲状态仍会影响实际频率。'
+    log 'Note: performance does not guarantee a fixed maximum frequency; temperature, power consumption, BIOS, Turbo, and idle states still affect the actual frequency.'
     ((failed == 0))
 }
 
 usage() {
     printf '%s\n' \
-        '用法：bash set-cpu-performance.sh status' \
+        'Usage: bash set-cpu-performance.sh status' \
         '      sudo bash set-cpu-performance.sh apply [--epp]' \
-        'status：只读检查；apply：立即设置并读回验证；--epp：同时设置支持的 EPP。'
+        'status: read-only inspection; apply: configure immediately and verify by reading back; --epp: also configure supported EPP.'
 }
 
 main() {
